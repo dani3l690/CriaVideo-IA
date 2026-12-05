@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>CriaVídeo IA</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topo">
+  <div class="logo">🎬</div>
+  <div>
+    <h1>CriaVídeo IA</h1>
+    <p class="sub">Fale ou digite um tema e ganhe um vídeo pronto</p>
+  </div>
+</header>
+
+<nav class="abas">
+  <button id="aba-criar" class="aba ativa" onclick="mostrarAba('criar')">✨ Criar vídeo</button>
+  <button id="aba-meus" class="aba" onclick="mostrarAba('meus')">📂 Meus vídeos <span id="contador-videos" class="badge">0</span></button>
+</nav>
+
+<main>
+  <!-- ABA CRIAR -->
+  <section id="tela-criar" class="tela">
+    <label class="rotulo" for="prompt">O que você quer ver em vídeo?</label>
+    <div class="campo-wrap">
+      <textarea id="prompt" rows="3" placeholder="Ex.: Vídeo sobre como é feita a gasolina"></textarea>
+      <button id="btn-mic" class="mic" title="Falar o tema" onclick="ouvirTema()">🎙️</button>
+    </div>
+    <p id="mic-status" class="mic-status"></p>
+
+    <p class="rotulo">Exemplos prontos — toque para usar:</p>
+    <div class="exemplos">
+      <button onclick="usarExemplo(this)">Vídeo sobre como é feita a gasolina</button>
+      <button onclick="usarExemplo(this)">Vídeo sobre como funciona um avião</button>
+      <button onclick="usarExemplo(this)">Vídeo sobre o sistema solar</button>
+    </div>
+
+    <button id="btn-criar" class="btn-primario" onclick="criarVideo()">🎬 Criar vídeo</button>
+
+    <div id="progresso" class="progresso oculto">
+      <p id="progresso-texto">Preparando...</p>
+      <div class="barra"><div id="progresso-barra" class="barra-preenchida"></div></div>
+    </div>
+
+    <div id="erro" class="erro oculto"></div>
+
+    <div id="previa" class="previa oculto">
+      <h2 id="previa-titulo"></h2>
+      <video id="previa-video" controls playsinline></video>
+      <p id="previa-info" class="info"></p>
+      <div class="acoes">
+        <button class="btn-secundario" onclick="ouvirNarracao()">🔊 Ouvir narração</button>
+        <button class="btn-secundario" onclick="compartilharAtual()">📤 Compartilhar</button>
+        <button class="btn-primario" onclick="salvarNaLista()">💾 Salvar em Meus vídeos</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ABA MEUS VÍDEOS -->
+  <section id="tela-meus" class="tela oculto">
+    <p id="lista-vazia" class="vazio">Você ainda não criou nenhum vídeo.<br>Volte na aba "Criar vídeo" e faça o primeiro! 🎬</p>
+    <div id="lista-videos" class="lista-videos"></div>
+  </section>
+</main>
+
+<!-- MODAL ASSISTIR -->
+<div id="modal" class="modal oculto" onclick="if(event.target===this) fecharModal()">
+  <div class="modal-conteudo">
+    <button class="modal-fechar" onclick="fecharModal()">✕</button>
+    <h2 id="modal-titulo"></h2>
+    <video id="modal-video" controls playsinline></video>
+  </div>
+</div>
+
+<footer class="rodape">
+  <p>Vídeo em formato vertical 9:16, exportado em WebM.<br>Roteiro, imagens e narração usam serviços gratuitos na internet.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
