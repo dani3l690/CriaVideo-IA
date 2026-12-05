@@ -131,9 +131,11 @@ function renderizarLista() {
     b1.onclick = function () { assistirVideo(i); };
     var b2 = document.createElement('button'); b2.textContent = '📤 Compartilhar';
     b2.onclick = function () { compartilharVideo(i); };
+    var b2b = document.createElement('button'); b2b.textContent = '💾 Baixar';
+    b2b.onclick = function () { baixarVideo(i); };
     var b3 = document.createElement('button'); b3.textContent = '🗑 Excluir';
     b3.onclick = function () { excluirVideo(i); };
-    botoes.appendChild(b1); botoes.appendChild(b2); botoes.appendChild(b3);
+    botoes.appendChild(b1); botoes.appendChild(b2); botoes.appendChild(b2b); botoes.appendChild(b3);
     div.appendChild(img); div.appendChild(meta); div.appendChild(botoes);
     lista.appendChild(div);
   });
@@ -143,16 +145,31 @@ async function assistirVideo(i) {
   var v = videosSalvos[i];
   if (!v) return;
   var mv = $('modal-video');
-  if (v.url && !v.caminho) { mv.src = v.url; }
-  else if (v.caminho) { mv.src = converterSrc(v.caminho); }
-  else { mostrarErro('Não foi possível abrir este vídeo. O arquivo pode ter sido apagado.'); return; }
+  var P = cap();
+  var nome = v.nomeArquivo || (v.caminho ? v.caminho.split('/').pop() : null);
+  // Lê o arquivo salvo e toca por blob URL — o caminho direto do arquivo
+  // nem sempre toca no player do Android, e a URL blob salva na lista
+  // morre quando o app fecha. Ler de novo resolve os dois casos.
+  try {
+    if (P.Filesystem && nome) {
+      var lido = await P.Filesystem.readFile({ path: nome, directory: 'DATA' });
+      var blob = await (await fetch('data:video/webm;base64,' + lido.data)).blob();
+      mv.src = URL.createObjectURL(blob);
+    } else if (v.url) { mv.src = v.url; }
+    else { mostrarErro('Não foi possível abrir este vídeo. O arquivo pode ter sido apagado.'); return; }
+  } catch (e) {
+    if (v.url) { mv.src = v.url; }
+    else { mostrarErro('Não foi possível abrir este vídeo. Tente criar de novo.'); return; }
+  }
   $('modal-titulo').textContent = v.titulo;
   $('modal').classList.remove('oculto');
   try { await mv.play(); } catch (e) {}
 }
 function fecharModal() {
   var mv = $('modal-video');
-  mv.pause(); mv.removeAttribute('src'); mv.load();
+  mv.pause();
+  if (mv.src && mv.src.indexOf('blob:') === 0) { try { URL.revokeObjectURL(mv.src); } catch (e) {} }
+  mv.removeAttribute('src'); mv.load();
   $('modal').classList.add('oculto');
 }
 
@@ -162,7 +179,8 @@ async function compartilharVideo(i) {
   var P = cap();
   try {
     if (P.Share && v.caminho) {
-      await P.Share.share({ title: v.titulo, url: v.caminho, dialogTitle: 'Compartilhar vídeo' });
+      // "files" anexa o vídeo de verdade; "url" só mandava o caminho como texto.
+      await P.Share.share({ title: v.titulo, files: [v.caminho], dialogTitle: 'Compartilhar vídeo' });
       return;
     }
     if (P.Share && v.url) {
@@ -175,6 +193,29 @@ async function compartilharVideo(i) {
     }
     mostrarErro('Não foi possível compartilhar este vídeo neste aparelho.');
   } catch (e) { mostrarErro('Compartilhamento cancelado ou indisponível.'); }
+}
+
+async function baixarVideo(i) {
+  var v = videosSalvos[i];
+  if (!v) return;
+  var P = cap();
+  try {
+    if (P.Share && v.caminho) {
+      // No Android, "baixar" é salvar pelo menu de compartilhar: escolha
+      // Arquivos, Drive ou WhatsApp para guardar o vídeo no aparelho.
+      await P.Share.share({ title: v.titulo, files: [v.caminho], dialogTitle: 'Baixar vídeo — escolha onde salvar' });
+      return;
+    }
+    if (P.Share && v.url) {
+      var blob = await (await fetch(v.url)).blob();
+      var file = new File([blob], (v.titulo || 'video') + '.webm', { type: 'video/webm' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: v.titulo });
+        return;
+      }
+    }
+    mostrarErro('Não foi possível baixar este vídeo neste aparelho.');
+  } catch (e) { mostrarErro('Download cancelado ou indisponível.'); }
 }
 
 async function excluirVideo(i) {
@@ -195,12 +236,17 @@ async function excluirVideo(i) {
 function salvarNaLista() {
   if (!videoAtual) return;
   if (!videoAtual.nomeArquivo && !videoAtual.url) { mostrarErro('O vídeo ainda não foi salvo no aparelho.'); return; }
+  if (!videoAtual.nomeArquivo) {
+    mostrarErro('O vídeo foi criado, mas não consegui salvar o arquivo no aparelho — ele só existe até você fechar o app. Tente criar de novo com a internet ligada.');
+  }
   videosSalvos.unshift({
     titulo: videoAtual.titulo,
     data: videoAtual.data,
     nomeArquivo: videoAtual.nomeArquivo || null,
     caminho: videoAtual.caminho || null,
-    url: videoAtual.url || null,
+    // Não guarda a URL blob: ela morre quando o app fecha e o vídeo
+    // ficava impossível de assistir depois. O arquivo salvo é o que vale.
+    url: videoAtual.caminho ? null : (videoAtual.url || null),
     miniatura: videoAtual.miniatura || '',
     comAudio: !!videoAtual.comAudio
   });
@@ -214,7 +260,7 @@ async function compartilharAtual() {
   var P = cap();
   try {
     if (P.Share && videoAtual.caminho) {
-      await P.Share.share({ title: videoAtual.titulo, url: videoAtual.caminho, dialogTitle: 'Compartilhar vídeo' });
+      await P.Share.share({ title: videoAtual.titulo, files: [videoAtual.caminho], dialogTitle: 'Compartilhar vídeo' });
       return;
     }
     if (videoAtual.blob) {
@@ -231,6 +277,30 @@ async function compartilharAtual() {
     }
     mostrarErro('Não foi possível compartilhar este vídeo.');
   } catch (e) { mostrarErro('Compartilhamento cancelado ou indisponível.'); }
+}
+
+async function baixarAtual() {
+  if (!videoAtual) return;
+  var P = cap();
+  try {
+    if (P.Share && videoAtual.caminho) {
+      await P.Share.share({ title: videoAtual.titulo, files: [videoAtual.caminho], dialogTitle: 'Baixar vídeo — escolha onde salvar' });
+      return;
+    }
+    if (videoAtual.blob) {
+      var file = new File([videoAtual.blob], (videoAtual.titulo || 'video') + '.webm', { type: 'video/webm' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: videoAtual.titulo });
+        return;
+      }
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(videoAtual.blob);
+      a.download = (videoAtual.titulo || 'video') + '.webm';
+      a.click();
+      return;
+    }
+    mostrarErro('Não foi possível baixar este vídeo neste aparelho.');
+  } catch (e) { mostrarErro('Download cancelado ou indisponível.'); }
 }
 
 /* ---------- Ouvir narração (prévia com voz do aparelho) ---------- */
@@ -607,7 +677,10 @@ async function criarVideo() {
         var b64 = await blobParaBase64(resultado.blob);
         var salvo = await cap().Filesystem.writeFile({ path: nomeArquivo, data: b64, directory: 'DATA' });
         caminho = salvo.uri;
-      } catch (e) { caminho = null; }
+      } catch (e) {
+        caminho = null;
+        avisoBasico += (avisoBasico ? ' ' : '') + 'Não consegui salvar o arquivo do vídeo no aparelho, então ele só existe nesta tela até você fechar o app.';
+      }
     }
 
     videoAtual = {
